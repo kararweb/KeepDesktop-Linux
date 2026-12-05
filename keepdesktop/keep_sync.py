@@ -81,6 +81,7 @@ class KeepSync:
         self._authenticated = False
         self._lock = threading.Lock()
         self.email: str | None = None
+        self.last_error: str = ""
 
     @property
     def is_authenticated(self) -> bool:
@@ -94,6 +95,7 @@ class KeepSync:
 
     def login(self, email: str, master_token: str | None = None, password: str | None = None) -> bool:
         stored = load_token()
+        self.last_error = ""
         try:
             if master_token:
                 self.keep.authenticate(email, master_token)
@@ -110,9 +112,12 @@ class KeepSync:
                 if tok:
                     save_token(tok)
             else:
+                self.last_error = "E-posta ve şifre/token gerekli."
                 return False
         except Exception as exc:
-            log.error("Keep login failed: %s", exc)
+            detail = str(exc).strip() or exc.__class__.__name__
+            log.error("Keep login failed: %s", detail)
+            self.last_error = detail
             self._authenticated = False
             return False
 

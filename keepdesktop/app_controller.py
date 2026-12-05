@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, QTimer, Signal, Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -57,14 +58,12 @@ class SignInDialog(QDialog):
     def __init__(self, parent=None, email: str = ""):
         super().__init__(parent)
         self.setWindowTitle("Sign in to Google Keep")
-        self.setMinimumWidth(460)
+        self.setMinimumWidth(500)
         layout = QVBoxLayout(self)
 
         info = QLabel(
-            "Google Keep ile senkron için bir Google hesabı ve master token gerekir.\n\n"
-            "Önerilen: tarayıcıdan aldığın oauth_token'ı master token'a çevirmek yerine, "
-            "buraya doğrudan master token yapıştır.\n"
-            "(Token yalnızca yerelde saklanır.)"
+            "Google hesabınızla giriş yapın. Şifreniz saklanmaz; girişten sonra "
+            "yalnızca oturum anahtarı (master token) bu bilgisayarda güvenli şekilde tutulur."
         )
         info.setWordWrap(True)
         layout.addWidget(info)
@@ -72,28 +71,77 @@ class SignInDialog(QDialog):
         form = QFormLayout()
         self.email_edit = QLineEdit(email)
         self.email_edit.setPlaceholderText("ornek@gmail.com")
-        self.token_edit = QLineEdit()
-        self.token_edit.setPlaceholderText("Master token (aas_et/...) ")
-        self.token_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.secret_edit = QLineEdit()
+        self.secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
         form.addRow("E-posta:", self.email_edit)
-        form.addRow("Master token:", self.token_edit)
+        self._secret_label = QLabel("Şifre / Uygulama şifresi:")
+        form.addRow(self._secret_label, self.secret_edit)
         layout.addLayout(form)
 
-        hint = QLabel(
-            "Not: Eğer master token'ın yoksa, gkeepapi belgelerindeki token alma yöntemini kullanabilirsin. "
-            "Bu Linux sürümü şifreyi saklamaz; sadece master token kullanır."
+        self.mode_token = QCheckBox("Bunun yerine master token kullan")
+        self.mode_token.toggled.connect(self._on_mode_changed)
+        layout.addWidget(self.mode_token)
+
+        self.hint = QLabel()
+        self.hint.setWordWrap(True)
+        self.hint.setStyleSheet("color: #666; font-size: 11px;")
+        layout.addWidget(self.hint)
+        self._on_mode_changed(False)
+
+        help_row = QHBoxLayout()
+        help_btn = QPushButton("Yardım")
+        help_btn.setFlat(True)
+        help_btn.clicked.connect(self._show_help)
+        help_row.addWidget(help_btn)
+        help_row.addStretch(1)
+        layout.addLayout(help_row)
+
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        hint.setWordWrap(True)
-        hint.setStyleSheet("color: #666; font-size: 11px;")
-        layout.addWidget(hint)
+        ok_btn = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        if ok_btn is not None:
+            ok_btn.setText("Giriş yap")
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+    def _on_mode_changed(self, use_token: bool):
+        if use_token:
+            self._secret_label.setText("Master token:")
+            self.secret_edit.setPlaceholderText("aas_et/...")
+            self.hint.setText(
+                "Master token'ı tarayıcı üzerinden alıp buraya yapıştırabilirsiniz. "
+                "Token yalnızca yerelde saklanır."
+            )
+        else:
+            self._secret_label.setText("Şifre / Uygulama şifresi:")
+            self.secret_edit.setPlaceholderText("Google şifreniz veya uygulama şifresi")
+            self.hint.setText(
+                "2 adımlı doğrulama açıksa normal şifre yerine bir Google 'Uygulama Şifresi' "
+                "kullanmanız gerekebilir. Google girişi engellerse master token seçeneğini kullanın."
+            )
 
-    def values(self) -> tuple[str, str]:
-        return self.email_edit.text().strip(), self.token_edit.text().strip()
+    def _show_help(self):
+        QMessageBox.information(
+            self,
+            "Giriş yardımı",
+            "En kolay yol:\n"
+            "• E-posta + Google şifrenizi (veya 2FA açıksa Uygulama Şifresi) girin.\n\n"
+            "Google girişi engellerse (sık görülebilir):\n"
+            "• Bir 'Uygulama Şifresi' oluşturun: Google Hesabı > Güvenlik > 2 Adımlı Doğrulama > Uygulama şifreleri.\n"
+            "• Veya master token kullanın: gkeepapi belgelerindeki token alma yöntemini izleyip "
+            "aldığınız token'ı buraya yapıştırın.\n\n"
+            "Güvenlik: Şifreniz saklanmaz; yalnızca yerel oturum anahtarı ~/.config/keepdesktop/keep_token.dat "
+            "dosyasına (chmod 600) kaydedilir."
+        )
+
+    def values(self) -> tuple[str, str, bool]:
+        return (
+            self.email_edit.text().strip(),
+            self.secret_edit.text().strip(),
+            self.mode_token.isChecked(),
+        )
 
 
 class ManageNotesDialog(QDialog):
@@ -145,6 +193,7 @@ class AppController(QObject):
     sync_finished = Signal(object)  # list[KeepNote] or Exception
     status_message = Signal(str)
     push_finished = Signal(str, object)  # (old_id, KeepNote) after a single push
+    login_finished = Signal(bool, str, str)  # (ok, email, message)
 
     def __init__(self):
         super().__init__()
@@ -168,9 +217,12 @@ class AppController(QObject):
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.show()
 
+        self._login_inflight = False
+
         self.sync_finished.connect(self._on_sync_finished)
         self.status_message.connect(self._set_status)
         self.push_finished.connect(self._on_push_finished)
+        self.login_finished.connect(self._on_login_finished)
 
         self.timer = QTimer(self)
         self.timer.setInterval(SYNC_INTERVAL_MS)
@@ -352,21 +404,59 @@ class AppController(QObject):
                     w.hide()
 
     def sign_in(self):
+        if self._login_inflight:
+            self._set_status("Sign-in already in progress...")
+            return
         dlg = SignInDialog(email=self.cfg.get("email", ""))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-        email, token = dlg.values()
-        if not email or not token:
-            QMessageBox.warning(None, APP_NAME, "E-posta ve master token gerekli.")
+        email, secret, use_token = dlg.values()
+        if not email or not secret:
+            QMessageBox.warning(None, APP_NAME, "E-posta ve şifre/token gerekli.")
             return
 
+        self._login_inflight = True
         self._set_status("Signing in...")
-        ok = self.sync.login(email=email, master_token=token)
+
+        def worker():
+            try:
+                sync = KeepSync()
+                if use_token:
+                    ok = sync.login(email=email, master_token=secret)
+                else:
+                    ok = sync.login(email=email, password=secret)
+                if ok:
+                    # hand over the authenticated sync object (set before emit)
+                    self._pending_sync = sync
+                    self.login_finished.emit(True, email, "ok")
+                else:
+                    detail = (sync.last_error or "").strip()
+                    hint = (
+                        "İpucu: 2 adımlı doğrulama açıksa Google şifresi yerine "
+                        "bir 'Uygulama Şifresi' kullanın. Hâlâ olmuyorsa 'master token' seçeneğini deneyin."
+                    )
+                    msg = "Giriş başarısız."
+                    if detail:
+                        msg += f"\n\nAyrıntı: {detail}"
+                    msg += f"\n\n{hint}"
+                    self.login_finished.emit(False, email, msg)
+            except Exception as e:
+                msg = str(e) or e.__class__.__name__
+                self.login_finished.emit(False, email, f"Giriş hatası: {msg}")
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_login_finished(self, ok: bool, email: str, message: str):
+        self._login_inflight = False
         if not ok:
-            QMessageBox.critical(None, APP_NAME, "Giriş başarısız. Token/e-posta kontrol edin.")
+            QMessageBox.critical(None, APP_NAME, message)
             self._set_status("Sign-in failed.")
             return
 
+        sync = getattr(self, "_pending_sync", None)
+        if sync is not None:
+            self.sync = sync
+            self._pending_sync = None
         self.cfg["email"] = email
         self.cfg["sync_enabled"] = True
         save_config(self.cfg)

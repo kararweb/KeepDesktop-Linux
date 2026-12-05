@@ -87,15 +87,17 @@ You can also override the Qt platform yourself with `QT_QPA_PLATFORM=...`.
 
 ## Signing in to Google Keep
 
-Sync uses the unofficial Keep API and signs in with a **master token**. Your password is never stored.
+Sync uses the unofficial Keep API. Your password is **never stored** — only the session master token is saved locally (`~/.config/keepdesktop/keep_token.dat`, mode `600`).
 
 1. Right-click the tray icon → **Sign in to Google Keep…**
-2. Enter your email and master token
-3. The token is stored locally with `chmod 600` at `~/.config/keepdesktop/keep_token.dat`
+2. Enter your Google email and your **password / App Password**
+3. KeepDesktop signs in and keeps only the local session token
 
-> Google may challenge automated password logins, so the master-token flow is the reliable option. The app also accepts a password as a fallback if you prefer, but does not keep it.
+**If you use 2-Step Verification (recommended):** create a Google [App Password](https://myaccount.google.com/apppasswords) and use it in the password field.
 
-Get a master token with `gkeepapi`/`gpsoauth` — see the [gkeepapi documentation](https://github.com/kiwidamien/gkeepapi). This is an unofficial API; Google-side changes can break sync at any time.
+**If Google blocks the sign-in:** tick **"Use a master token instead"** in the sign-in dialog and paste a master token obtained via `gkeepapi`/`gpsoauth` (see the [gkeepapi documentation](https://github.com/kiwidamien/gkeepapi)).
+
+> This is an unofficial API; Google-side changes can break sync at any time.
 
 ## Data locations (XDG)
 
@@ -180,7 +182,7 @@ keepdesktop
 
 **Wayland:** Wayland uygulamaların pencere konumunu belirlemesine izin vermez. Uygulama bu yüzden Wayland oturumunda otomatik olarak **XWayland (Qt xcb)** kullanır; böylece notlar bıraktığınız yerde açılır. Native Wayland için `KEEPDESKTOP_NATIVE_WAYLAND=1 ./run.sh`.
 
-**Giriş:** Tepsi ikonuna sağ tık → **Sign in to Google Keep…** → e-posta + master token. Şifre saklanmaz; token `~/.config/keepdesktop/keep_token.dat` dosyasında (chmod 600) tutulur.
+**Giriş:** Tepsi ikonuna sağ tık → **Sign in to Google Keep…** → e-posta + şifre/uygulama şifresi girin. Şifre saklanmaz; yalnızca oturum anahtarı `~/.config/keepdesktop/keep_token.dat` dosyasında (chmod 600) tutulur. 2FA açıksa Google Uygulama Şifresi kullanın; Google engellerse diyalogdaki "master token" seçeneğini kullanabilirsiniz.
 
 **Özellikler:** not başına ayrı pencere, konum/boyut hatırlama, tepsi menüsü, iki yönlü senkron, renkler + koyu varyant, sabitleme (always on top), gizle/sil, checklist, çevrimdışı önbellek, otomatik başlatma.
 
