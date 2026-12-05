@@ -99,6 +99,8 @@ That's it — KeepDesktop captures the session and saves only the local token.
 - **Password / App Password:** if you use 2-Step Verification, create a Google [App Password](https://myaccount.google.com/apppasswords) and use it here.
 - **Master token:** paste a token obtained via `gkeepapi`/`gpsoauth` (see the [gkeepapi documentation](https://github.com/kiwidamien/gkeepapi)).
 
+**Troubleshooting:** if Google rejects a password (`BadAuthentication`), use the browser sign-in or an App Password. If the browser page fails to load, restart the app and try again.
+
 > This is an unofficial API; Google-side changes can break sync at any time.
 
 ## Data locations (XDG)
@@ -184,7 +186,7 @@ keepdesktop
 
 **Wayland:** Wayland uygulamaların pencere konumunu belirlemesine izin vermez. Uygulama bu yüzden Wayland oturumunda otomatik olarak **XWayland (Qt xcb)** kullanır; böylece notlar bıraktığınız yerde açılır. Native Wayland için `KEEPDESKTOP_NATIVE_WAYLAND=1 ./run.sh`.
 
-**Giriş (kolay):** Tepsi ikonuna sağ tık → **Sign in to Google Keep…** → e-postayı yazın → **Google ile giriş yap (tarayıcı)**. Açılan Google sayfasında normal giriş yaparsınız (2FA dahil). Şifre saklanmaz; yalnızca oturum anahtarı `~/.config/keepdesktop/keep_token.dat` dosyasında (chmod 600) tutulur. Gerekirse manuel olarak uygulama şifresi veya master token da kullanılabilir.
+**Giriş (kolay):** Tepsi ikonuna sağ tık → **Sign in to Google Keep…** → e-postayı yazın → **Google ile giriş yap (tarayıcı)**. Açılan Google sayfasında normal giriş yaparsınız (2FA dahil). Şifre saklanmaz; yalnızca oturum anahtarı `~/.config/keepdesktop/keep_token.dat` dosyasında (chmod 600) tutulur. Gerekirse manuel olarak uygulama şifresi veya master token da kullanılabilir. `BadAuthentication` alırsanız tarayıcı girişini veya uygulama şifresini kullanın.
 
 **Özellikler:** not başına ayrı pencere, konum/boyut hatırlama, tepsi menüsü, iki yönlü senkron, renkler + koyu varyant, sabitleme (always on top), gizle/sil, checklist, çevrimdışı önbellek, otomatik başlatma.
 
