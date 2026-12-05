@@ -1,11 +1,13 @@
 [Desktop Entry]
 Type=Application
+Version=1.0
 Name=KeepDesktop
 GenericName=Google Keep Notes
 Comment=Google Keep sticky notes on your Linux desktop
-Exec="/home/onex/Opencode Projeler/Linux Projeler/KeepDesktop/run.sh"
-Icon=note
+Exec=keepdesktop
+Icon=keepdesktop
 Terminal=false
 Categories=Utility;
 Keywords=notes;keep;google;sticky;desktop;
 StartupNotify=true
+StartupWMClass=keepdesktop

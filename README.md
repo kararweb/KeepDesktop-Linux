@@ -36,28 +36,39 @@ A from-scratch Linux rewrite of [LukeCGG/Keep-Desktop](https://github.com/LukeCG
 
 Tested on **CachyOS, KDE Plasma 6, Wayland** with Python 3.14.
 
-## Installation
+## Installation (recommended)
 
 ```bash
 git clone https://github.com/kararweb/KeepDesktop-Linux.git
 cd KeepDesktop-Linux
+./install.sh --autostart
+```
 
+This will:
+
+- create a local virtualenv (`.venv`) and install Python dependencies
+- install a launcher at `~/.local/bin/keepdesktop`
+- add a desktop menu entry and icons
+- enable autostart on login (`--autostart`)
+
+Then run:
+
+```bash
+keepdesktop
+```
+
+You can also launch it from your application menu as **KeepDesktop**.
+
+To install without autostart, omit the flag: `./install.sh`. To remove it later: `./install.sh --uninstall` (your notes/config in `~/.local/share/keepdesktop` and `~/.config/keepdesktop` are kept).
+
+## Manual run (without installing)
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -U pip
 pip install -r requirements.txt
-```
-
-## Running
-
-```bash
 ./run.sh
-```
-
-or, with the virtualenv activated:
-
-```bash
-python -m keepdesktop
 ```
 
 A tray icon appears; notes you have saved are restored automatically.
@@ -154,11 +165,18 @@ Google Keep notlarını Linux masaüstünde yapışkan notlar olarak gösteren, 
 ```bash
 git clone https://github.com/kararweb/KeepDesktop-Linux.git
 cd KeepDesktop-Linux
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-./run.sh
+./install.sh --autostart
 ```
+
+Bu komut sanal ortamı kurar, bağımlılıkları yükler, `~/.local/bin/keepdesktop` komutunu ve uygulama menüsü girdisini ekler, oturum açılışında otomatik başlatmayı açar.
+
+Sonrasında:
+
+```bash
+keepdesktop
+```
+
+(veya uygulama menüsünden **KeepDesktop**). Kaldırmak için: `./install.sh --uninstall` (notlarınız ve ayarlarınız silinmez).
 
 **Wayland:** Wayland uygulamaların pencere konumunu belirlemesine izin vermez. Uygulama bu yüzden Wayland oturumunda otomatik olarak **XWayland (Qt xcb)** kullanır; böylece notlar bıraktığınız yerde açılır. Native Wayland için `KEEPDESKTOP_NATIVE_WAYLAND=1 ./run.sh`.
 
