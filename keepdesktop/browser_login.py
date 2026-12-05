@@ -19,17 +19,19 @@ from PySide6.QtWidgets import (
 log = logging.getLogger(__name__)
 
 # Google embedded setup flow used by Android account manager.
+# This endpoint redirects to the modern sign-in page and, on completion,
+# sets an oauth_token cookie that we can exchange for a master token.
 GOOGLE_LOGIN_URL = (
-    "https://accounts.google.com/EmbeddedSetup/identifier"
+    "https://accounts.google.com/EmbeddedSetup"
     "?flowName=EmbeddedSetupAndroid"
     "&flowEntry=ServiceLogin"
     "&hl=en"
 )
 
-# Fallback URL (older flow) if needed.
+# Fallback URL if needed.
 GOOGLE_LOGIN_URL_FALLBACK = (
     "https://accounts.google.com/ServiceLogin"
-    "?continue=https%3A%2F%2Fwww.google.com%2F"
+    "?service=lh2&continue=https%3A%2F%2Faccounts.google.com%2Fo%2Fandroid%2Fauth"
 )
 
 
@@ -75,7 +77,19 @@ class BrowserLoginDialog(QDialog):
         cookie_store.cookieAdded.connect(self._on_cookie_added)
 
         layout.addWidget(self._view, 1)
+        self._view.loadFinished.connect(self._on_load_finished)
         self._view.setUrl(QUrl(GOOGLE_LOGIN_URL))
+
+    def _on_load_finished(self, ok: bool):
+        if ok:
+            return
+        # Show a small hint but don't block; the user can close and use manual mode.
+        try:
+            self.hint.setText(
+                "  Sayfa yüklenemedi. Pencereyi kapatıp manuel giriş (uygulama şifresi / master token) kullanabilirsiniz."
+            )
+        except Exception:
+            pass
 
     def _on_cookie_added(self, cookie):
         if self._captured:
