@@ -115,7 +115,7 @@ class KeepSync:
                 self.last_error = "E-posta ve şifre/token gerekli."
                 return False
         except Exception as exc:
-            detail = str(exc).strip() or exc.__class__.__name__
+            detail = self._format_login_error(exc)
             log.error("Keep login failed: %s", detail)
             self.last_error = detail
             self._authenticated = False
@@ -132,6 +132,28 @@ class KeepSync:
         self.email = email
         log.info("Authenticated with Google Keep as %s", email)
         return True
+
+    @staticmethod
+    def _format_login_error(exc: Exception) -> str:
+        # gkeepapi.LoginException often carries args like ('BadAuthentication', None)
+        args = getattr(exc, "args", None)
+        if args:
+            parts = [str(a).strip() for a in args if a is not None and str(a).strip()]
+            if parts:
+                code = parts[0]
+                extra = " ".join(parts[1:])
+                friendly = {
+                    "BadAuthentication": "Kimlik doğrulama reddedildi (BadAuthentication). Şifre/uygulama şifresi yanlış olabilir ya da Google bu girişi engelledi.",
+                    "NeedsBrowser": "Google tarayıcı üzerinden ek doğrulama istiyor (NeedsBrowser). Uygulama şifresi veya master token kullanın.",
+                    "NotVerified": "Hesap doğrulanmamış (NotVerified).",
+                    "TermsNotAgreed": "Google şartları kabul edilmemiş görünüyor (TermsNotAgreed).",
+                    "CaptchaRequired": "Google captcha istedi (CaptchaRequired). Tarayıcıdan giriş yapıp tekrar deneyin veya master token kullanın.",
+                    "Unavailable": "Hizmet geçici olarak kullanılamıyor (Unavailable).",
+                }.get(code)
+                if friendly:
+                    return friendly + (f" ({extra})" if extra else "")
+                return " ".join(parts)
+        return str(exc).strip() or exc.__class__.__name__
 
     @staticmethod
     def exchange_oauth_for_master(email: str, oauth_token: str) -> dict | None:
