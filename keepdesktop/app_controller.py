@@ -58,11 +58,12 @@ class SignInDialog(QDialog):
     def __init__(self, parent=None, email: str = ""):
         super().__init__(parent)
         self.setWindowTitle("Sign in to Google Keep")
-        self.setMinimumWidth(500)
+        self.setMinimumWidth(520)
+        self._oauth_token: str | None = None
         layout = QVBoxLayout(self)
 
         info = QLabel(
-            "Google hesabınızla giriş yapın. Şifreniz saklanmaz; girişten sonra "
+            "Google hesabınızla giriş yapın. Şifreniz KeepDesktop tarafından saklanmaz; "
             "yalnızca oturum anahtarı (master token) bu bilgisayarda güvenli şekilde tutulur."
         )
         info.setWordWrap(True)
@@ -71,12 +72,32 @@ class SignInDialog(QDialog):
         form = QFormLayout()
         self.email_edit = QLineEdit(email)
         self.email_edit.setPlaceholderText("ornek@gmail.com")
+        form.addRow("E-posta:", self.email_edit)
+        layout.addLayout(form)
+
+        # Primary: browser login
+        browser_btn = QPushButton("Google ile giriş yap (tarayıcı - önerilen)")
+        browser_btn.setMinimumHeight(36)
+        browser_btn.clicked.connect(self._browser_login)
+        layout.addWidget(browser_btn)
+
+        browser_hint = QLabel(
+            "Google'ın kendi giriş sayfası açılır. 2FA dahil normal şekilde giriş yaparsınız."
+        )
+        browser_hint.setWordWrap(True)
+        browser_hint.setStyleSheet("color: #666; font-size: 11px; margin-bottom: 6px;")
+        layout.addWidget(browser_hint)
+
+        sep = QLabel("— veya manuel giriş —")
+        sep.setStyleSheet("color: #888; margin: 6px 0;")
+        layout.addWidget(sep)
+
+        form2 = QFormLayout()
         self.secret_edit = QLineEdit()
         self.secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        form.addRow("E-posta:", self.email_edit)
         self._secret_label = QLabel("Şifre / Uygulama şifresi:")
-        form.addRow(self._secret_label, self.secret_edit)
-        layout.addLayout(form)
+        form2.addRow(self._secret_label, self.secret_edit)
+        layout.addLayout(form2)
 
         self.mode_token = QCheckBox("Bunun yerine master token kullan")
         self.mode_token.toggled.connect(self._on_mode_changed)
@@ -101,10 +122,33 @@ class SignInDialog(QDialog):
         )
         ok_btn = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok_btn is not None:
-            ok_btn.setText("Giriş yap")
+            ok_btn.setText("Manuel giriş yap")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
+
+    def _browser_login(self):
+        email = self.email_edit.text().strip()
+        if not email:
+            QMessageBox.warning(self, APP_NAME, "Önce e-posta adresinizi yazın.")
+            self.email_edit.setFocus()
+            return
+        try:
+            from .browser_login import BrowserLoginDialog
+        except Exception as e:
+            QMessageBox.warning(
+                self, APP_NAME,
+                f"Tarayıcı bileşeni açılamadı: {e}\n\nManuel giriş yöntemini kullanabilirsiniz."
+            )
+            return
+        dlg = BrowserLoginDialog(self)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.oauth_token:
+            self._oauth_token = dlg.oauth_token
+            # Accept the main dialog; controller will use oauth mode.
+            self.accept()
+        elif not dlg.oauth_token:
+            # User closed browser without completing login.
+            pass
 
     def _on_mode_changed(self, use_token: bool):
         if use_token:
@@ -119,29 +163,31 @@ class SignInDialog(QDialog):
             self.secret_edit.setPlaceholderText("Google şifreniz veya uygulama şifresi")
             self.hint.setText(
                 "2 adımlı doğrulama açıksa normal şifre yerine bir Google 'Uygulama Şifresi' "
-                "kullanmanız gerekebilir. Google girişi engellerse master token seçeneğini kullanın."
+                "kullanmanız gerekebilir. Google girişi engellerse üstteki tarayıcı girişini deneyin."
             )
 
     def _show_help(self):
         QMessageBox.information(
             self,
             "Giriş yardımı",
-            "En kolay yol:\n"
-            "• E-posta + Google şifrenizi (veya 2FA açıksa Uygulama Şifresi) girin.\n\n"
-            "Google girişi engellerse (sık görülebilir):\n"
-            "• Bir 'Uygulama Şifresi' oluşturun: Google Hesabı > Güvenlik > 2 Adımlı Doğrulama > Uygulama şifreleri.\n"
-            "• Veya master token kullanın: gkeepapi belgelerindeki token alma yöntemini izleyip "
-            "aldığınız token'ı buraya yapıştırın.\n\n"
+            "Önerilen (en kolay):\n"
+            "• E-postanızı yazın ve 'Google ile giriş yap (tarayıcı)' düğmesine tıklayın.\n"
+            "• Açılan Google sayfasında normal şekilde giriş yapın (2FA dahil).\n\n"
+            "Manuel seçenekler:\n"
+            "• E-posta + Uygulama Şifresi (2FA açıksa): Google Hesabı > Güvenlik > Uygulama şifreleri.\n"
+            "• E-posta + Master token (ileri düzey).\n\n"
             "Güvenlik: Şifreniz saklanmaz; yalnızca yerel oturum anahtarı ~/.config/keepdesktop/keep_token.dat "
             "dosyasına (chmod 600) kaydedilir."
         )
 
-    def values(self) -> tuple[str, str, bool]:
-        return (
-            self.email_edit.text().strip(),
-            self.secret_edit.text().strip(),
-            self.mode_token.isChecked(),
-        )
+    def values(self) -> tuple[str, str, str]:
+        """Return (email, secret, mode) where mode is 'oauth', 'token', or 'password'."""
+        email = self.email_edit.text().strip()
+        if self._oauth_token:
+            return (email, self._oauth_token, "oauth")
+        secret = self.secret_edit.text().strip()
+        mode = "token" if self.mode_token.isChecked() else "password"
+        return (email, secret, mode)
 
 
 class ManageNotesDialog(QDialog):
@@ -410,7 +456,7 @@ class AppController(QObject):
         dlg = SignInDialog(email=self.cfg.get("email", ""))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-        email, secret, use_token = dlg.values()
+        email, secret, mode = dlg.values()
         if not email or not secret:
             QMessageBox.warning(None, APP_NAME, "E-posta ve şifre/token gerekli.")
             return
@@ -421,20 +467,30 @@ class AppController(QObject):
         def worker():
             try:
                 sync = KeepSync()
-                if use_token:
-                    ok = sync.login(email=email, master_token=secret)
+                if mode == "oauth":
+                    ok = sync.login_with_oauth_token(email=email, oauth_token=secret)
+                elif mode == "token":
+                    ok = sync.login(email=email, master_token=secret.strip())
                 else:
-                    ok = sync.login(email=email, password=secret)
+                    # Google app passwords are often shown with spaces; remove them.
+                    ok = sync.login(email=email, password=secret.replace(" ", ""))
                 if ok:
                     # hand over the authenticated sync object (set before emit)
                     self._pending_sync = sync
                     self.login_finished.emit(True, email, "ok")
                 else:
                     detail = (sync.last_error or "").strip()
-                    hint = (
-                        "İpucu: 2 adımlı doğrulama açıksa Google şifresi yerine "
-                        "bir 'Uygulama Şifresi' kullanın. Hâlâ olmuyorsa 'master token' seçeneğini deneyin."
-                    )
+                    if mode == "oauth":
+                        hint = (
+                            "Tarayıcı girişi tamamlanamadı veya token değişimi başarısız oldu. "
+                            "Tekrar deneyin; olmazsa manuel yöntemleri kullanın."
+                        )
+                    else:
+                        hint = (
+                            "İpucu: 2 adımlı doğrulama açıksa Google şifresi yerine "
+                            "bir 'Uygulama Şifresi' kullanın. En sorunsuz yol üstteki "
+                            "'Google ile giriş yap (tarayıcı)' seçeneğidir."
+                        )
                     msg = "Giriş başarısız."
                     if detail:
                         msg += f"\n\nAyrıntı: {detail}"

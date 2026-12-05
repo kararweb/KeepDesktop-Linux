@@ -93,6 +93,26 @@ class KeepSync:
             return False
         return self.login(email=email, master_token=token)
 
+    def login_with_oauth_token(self, email: str, oauth_token: str) -> bool:
+        """Exchange a browser oauth_token for a master token and authenticate."""
+        self.last_error = ""
+        try:
+            resp = self.exchange_oauth_for_master(email, oauth_token)
+            if not resp or not resp.get("Token"):
+                detail = ""
+                if isinstance(resp, dict):
+                    detail = str(resp.get("Error") or resp.get("ErrorDetail") or resp)
+                self.last_error = detail or "OAuth token değişimi başarısız oldu."
+                self._authenticated = False
+                return False
+            master_token = resp["Token"]
+            return self.login(email=email, master_token=master_token)
+        except Exception as exc:
+            self.last_error = self._format_login_error(exc)
+            log.error("OAuth login failed: %s", self.last_error)
+            self._authenticated = False
+            return False
+
     def login(self, email: str, master_token: str | None = None, password: str | None = None) -> bool:
         stored = load_token()
         self.last_error = ""
